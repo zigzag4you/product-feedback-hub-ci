@@ -7,7 +7,7 @@ on:
         description: Exact 40-character commit SHA from implementation/shared-intake-service-v1
         required: true
         type: string
-        default: 9ae9c804ac72f572cc3b6fe4f8fe970cb5b17bac
+        default: 6e0da1600945d35c5661f9eaeb8d01f15a6aea37
 
 permissions:
   contents: read
