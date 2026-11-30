@@ -1,0 +1,100 @@
+name: Shared intake service integration tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact 40-character commit SHA from implementation/shared-intake-service-v1
+        required: true
+        type: string
+        default: 9ae9c804ac72f572cc3b6fe4f8fe970cb5b17bac
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-feedback-hub-integration
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: feedback
+          POSTGRES_PASSWORD: feedback_test_only
+          POSTGRES_DB: feedback_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U feedback -d feedback_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://feedback:feedback_test_only@localhost:5432/feedback_test
+      FEEDBACK_HMAC_KEY_B64: dGVzdC1obWFjLWtleS0zMi1ieXRlcy1sb25nLTEyMzQ=
+      FEEDBACK_ENCRYPTION_KEY_B64: dGVzdC1vbmx5LWVuY3J5cHRpb24ta2V5LTMydGVzdCE=
+      FEEDBACK_OIDC_ISSUERS_JSON: '{"demo-product":{"issuer":"https://issuer.example.invalid","audience":"feedback-api","jwks_url":"https://issuer.example.invalid/.well-known/jwks.json"}}'
+
+    steps:
+      - name: Validate source SHA input
+        env:
+          REQUESTED_SOURCE_SHA: ${{ inputs.source_sha }}
+          PRIVATE_REPO_READ_TOKEN: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$REQUESTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "source_sha must be an exact 40-character lowercase commit SHA."
+            exit 1
+          fi
+          if [[ -z "$PRIVATE_REPO_READ_TOKEN" ]]; then
+            echo "Required repository secret PRIVATE_REPO_READ_TOKEN is not configured."
+            exit 1
+          fi
+
+      - name: Check out exact private source commit
+        uses: actions/checkout@v4
+        with:
+          repository: zigzag4you/product-feedback-hub
+          ref: ${{ inputs.source_sha }}
+          token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify source commit belongs to the implementation branch
+        working-directory: source
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$(git rev-parse HEAD)" "origin/implementation/shared-intake-service-v1"
+          echo "Verified source commit: $(git rev-parse HEAD)"
+          echo "Verified branch ancestry: implementation/shared-intake-service-v1"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime and test dependencies
+        working-directory: source
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt -r requirements-validation.txt
+
+      - name: Apply reference migration to ephemeral PostgreSQL
+        working-directory: source
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/postgresql/0001_shared_feedback_core.sql
+
+      - name: Compile service and test modules
+        working-directory: source
+        run: python -m compileall -q service tests
+
+      - name: Validate JSON Schema and OpenAPI contracts
+        working-directory: source
+        run: python scripts/validate_contracts.py
+
+      - name: Run service integration tests
+        working-directory: source
+        run: pytest -q tests/test_intake_api.py
