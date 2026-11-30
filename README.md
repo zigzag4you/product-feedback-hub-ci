@@ -29,7 +29,7 @@ Never put this token in source files, workflow inputs, the application, logs, ar
 
 The current branch head at initial setup is:
 
-`9ae9c804ac72f572cc3b6fe4f8fe970cb5b17bac`
+`6e0da1600945d35c5661f9eaeb8d01f15a6aea37`
 
 The workflow uses the standard `ubuntu-latest` GitHub-hosted runner in this public repository. It is manual-only, creates an ephemeral PostgreSQL 16 service, uses synthetic test-only keys, and uploads no artifacts.
 
