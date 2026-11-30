@@ -102,4 +102,4 @@ jobs:
 
       - name: Run service integration tests
         working-directory: source
-        run: pytest -q tests/test_intake_api.py
+        run: python -m pytest -q tests/test_intake_api.py
