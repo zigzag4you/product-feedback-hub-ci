@@ -86,7 +86,7 @@ jobs:
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y postgresql-client-16
+          sudo apt-get install --no-install-recommends -y postgresql-client
 
       - name: Apply reference migration to ephemeral PostgreSQL
         working-directory: source
