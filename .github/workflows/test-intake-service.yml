@@ -83,6 +83,11 @@ jobs:
         working-directory: source
         run: python -m pip install -r requirements.txt -r requirements-dev.txt -r requirements-validation.txt
 
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y postgresql-client-16
+
       - name: Apply reference migration to ephemeral PostgreSQL
         working-directory: source
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/postgresql/0001_shared_feedback_core.sql
