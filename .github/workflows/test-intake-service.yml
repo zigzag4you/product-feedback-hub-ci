@@ -7,14 +7,18 @@ on:
         description: Exact 40-character commit SHA from implementation/shared-intake-service-v1
         required: true
         type: string
-        default: 6e0da1600945d35c5661f9eaeb8d01f15a6aea37
+  push:
+    branches:
+      - "ci-trigger/**"
+    paths:
+      - ".ci-trigger/source-sha"
 
 permissions:
   contents: read
 
 concurrency:
-  group: product-feedback-hub-integration
-  cancel-in-progress: true
+  group: product-feedback-hub-integration-${{ github.event_name == 'workflow_dispatch' && inputs.source_sha || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   integration:
@@ -41,26 +45,45 @@ jobs:
       FEEDBACK_OIDC_ISSUERS_JSON: '{"demo-product":{"issuer":"https://issuer.example.invalid","audience":"feedback-api","jwks_url":"https://issuer.example.invalid/.well-known/jwks.json"}}'
 
     steps:
-      - name: Validate source SHA input
+      - name: Check out CI trigger metadata
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          path: ci
+          persist-credentials: false
+
+      - name: Resolve and validate exact source SHA
+        id: resolve
         env:
-          REQUESTED_SOURCE_SHA: ${{ inputs.source_sha }}
+          MANUAL_SOURCE_SHA: ${{ inputs.source_sha }}
+          EVENT_NAME: ${{ github.event_name }}
           PRIVATE_REPO_READ_TOKEN: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
         run: |
           set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            REQUESTED_SOURCE_SHA="$MANUAL_SOURCE_SHA"
+          else
+            if [[ ! -f "ci/.ci-trigger/source-sha" ]]; then
+              echo "Missing .ci-trigger/source-sha trigger file."
+              exit 1
+            fi
+            REQUESTED_SOURCE_SHA="$(tr -d '\r\n' < ci/.ci-trigger/source-sha)"
+          fi
           if [[ ! "$REQUESTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "source_sha must be an exact 40-character lowercase commit SHA."
+            echo "source SHA must be an exact 40-character lowercase commit SHA."
             exit 1
           fi
           if [[ -z "$PRIVATE_REPO_READ_TOKEN" ]]; then
             echo "Required repository secret PRIVATE_REPO_READ_TOKEN is not configured."
             exit 1
           fi
+          echo "source_sha=$REQUESTED_SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Check out exact private source commit
         uses: actions/checkout@v4
         with:
           repository: zigzag4you/product-feedback-hub
-          ref: ${{ inputs.source_sha }}
+          ref: ${{ steps.resolve.outputs.source_sha }}
           token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
           path: source
           fetch-depth: 0
