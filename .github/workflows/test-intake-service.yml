@@ -7,14 +7,13 @@ on:
         description: Exact 40-character commit SHA from implementation/shared-intake-service-v1
         required: true
         type: string
-        default: 6e0da1600945d35c5661f9eaeb8d01f15a6aea37
 
 permissions:
   contents: read
 
 concurrency:
-  group: product-feedback-hub-integration
-  cancel-in-progress: true
+  group: product-feedback-hub-integration-${{ inputs.source_sha }}
+  cancel-in-progress: false
 
 jobs:
   integration:
